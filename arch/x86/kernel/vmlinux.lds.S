@@ -447,6 +447,16 @@ SECTIONS
 	DWARF_DEBUG
 	ELF_DETAILS
 
+	/*
+	 * eKCFI sideband sections emitted by the patched LLVM. They are
+	 * non-ALLOC (kept in vmlinux but not loaded at runtime). An offline
+	 * tool extracts the (callee/callsite, hash) tuples to program the
+	 * eKCFI policy maps. Define them explicitly so they are not
+	 * treated as orphan output sections by the linker.
+	 */
+	.kcfi_func_hashes 0 : { *(.kcfi_func_hashes) }
+	.kcfi_callsite_hashes 0 : { *(.kcfi_callsite_hashes) }
+
 	DISCARDS
 
 	/*

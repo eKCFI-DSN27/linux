@@ -773,6 +773,8 @@ static const char *const section_white_list[] =
 	".fmt_slot*",			/* EZchip */
 	".gnu.lto*",
 	".discard.*",
+	".kcfi_func_hashes",	/* eKCFI sideband: (callee, hash) tuples */
+	".kcfi_callsite_hashes",/* eKCFI sideband: (callsite, hash) tuples */
 	NULL
 };
 

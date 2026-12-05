@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0
+
+config KCFI_PLAYGROUND
+	bool "eKCFI evaluation playground"
+	default y
+	help
+	  Built-in indirect-call playground for evaluating eKCFI
+	  policies. Defines a fixed matrix of indirect-call sites that vary
+	  along two axes:
+
+	    - target-set size: number of legitimate callees per site
+	      (sites t1, t5, t50)
+
+	    - caller-set size and shape: number of distinct callers, and
+	      whether they reach the indirect call directly (cdN) or
+	      collapse through a single dispatch helper (chN)
+	      (sites cd1, cd5, cd50, ch1, ch5, ch50)
+
+	  Userspace drives invocations through /sys/kernel/debug/kcfi_playground/cmd.
+	  An out-of-tree "attacker" module corrupts the function pointers via
+	  the EXPORT_SYMBOL'd discovery API in <kcfi_playground/playground_api.h>.
+
+	  Only enable on kernels used for CFI evaluation.

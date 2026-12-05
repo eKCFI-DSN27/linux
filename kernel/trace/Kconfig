@@ -1128,6 +1128,11 @@ config HIST_TRIGGERS_DEBUG
 
           If unsure, say N.
 
+config KCFI_EVENTS
+	bool "Allow runtime instrumentation for KCFI enforcement"
+	depends on CFI_CLANG
+	default n
+
 source "kernel/trace/rv/Kconfig"
 
 endif # FTRACE

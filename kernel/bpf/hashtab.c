@@ -18,7 +18,7 @@
 
 #define HTAB_CREATE_FLAG_MASK						\
 	(BPF_F_NO_PREALLOC | BPF_F_NO_COMMON_LRU | BPF_F_NUMA_NODE |	\
-	 BPF_F_ACCESS_MASK | BPF_F_ZERO_SEED)
+	 BPF_F_ACCESS_MASK | BPF_F_ZERO_SEED | BPF_F_RDONLY_MAPPING)
 
 #define BATCH_OPS(_name)			\
 	.map_lookup_batch =			\
@@ -270,7 +270,10 @@ static void htab_free_elems(struct bpf_htab *htab)
 		cond_resched();
 	}
 free_elems:
-	bpf_map_area_free(htab->elems);
+	if (htab->map.map_flags)
+		vfree(htab->elems);
+	else
+		bpf_map_area_free(htab->elems);
 }
 
 /* The LRU list has a lock (lru_lock). Each htab bucket has a lock
@@ -299,6 +302,32 @@ static struct htab_elem *prealloc_lru_pop(struct bpf_htab *htab, void *key,
 	return NULL;
 }
 
+void htab_set_ro(struct bpf_map *map)
+{
+	struct bpf_htab *htab = container_of(map, struct bpf_htab, map);
+	u64 nr_pages;
+
+	if (!(map->map_flags & BPF_F_RDONLY_MAPPING))
+		return;
+	nr_pages = round_up((u64)htab->elem_size * htab->map.max_entries,
+					    PAGE_SIZE) >> PAGE_SHIFT;
+	set_memory_ro((u64)(htab->elems), nr_pages);
+}
+EXPORT_SYMBOL(htab_set_ro);
+
+void htab_set_rw(struct bpf_map *map)
+{
+	struct bpf_htab *htab = container_of(map, struct bpf_htab, map);
+	u64 nr_pages;
+
+	if (!(map->map_flags & BPF_F_RDONLY_MAPPING))
+		return;
+	nr_pages = round_up((u64)htab->elem_size * htab->map.max_entries,
+					    PAGE_SIZE) >> PAGE_SHIFT;
+	set_memory_rw((u64)(htab->elems), nr_pages);
+}
+EXPORT_SYMBOL(htab_set_rw);
+
 static int prealloc_init(struct bpf_htab *htab)
 {
 	u32 num_entries = htab->map.max_entries;
@@ -307,8 +336,18 @@ static int prealloc_init(struct bpf_htab *htab)
 	if (htab_has_extra_elems(htab))
 		num_entries += num_possible_cpus();
 
-	htab->elems = bpf_map_area_alloc((u64)htab->elem_size * num_entries,
+
+	if (htab->map.map_flags & BPF_F_RDONLY_MAPPING) {
+		u64 mapping_size = round_up((u64)htab->elem_size * num_entries,
+					    PAGE_SIZE);
+		htab->elems = __vmalloc_node_range(mapping_size, PAGE_SIZE, VMALLOC_START, VMALLOC_END,
+			__GFP_NOWARN | __GFP_ZERO | GFP_KERNEL | __GFP_RETRY_MAYFAIL, PAGE_KERNEL,
+			0, htab->map.numa_node, __builtin_return_address(0));
+	} else {
+		htab->elems = bpf_map_area_alloc((u64)htab->elem_size * num_entries,
 					 htab->map.numa_node);
+	}
+
 	if (!htab->elems)
 		return -ENOMEM;
 
@@ -798,7 +837,7 @@ static bool htab_lru_map_delete_node(void *arg, struct bpf_lru_node *node)
 }
 
 /* Called from syscall */
-static int htab_map_get_next_key(struct bpf_map *map, void *key, void *next_key)
+int htab_map_get_next_key(struct bpf_map *map, void *key, void *next_key)
 {
 	struct bpf_htab *htab = container_of(map, struct bpf_htab, map);
 	struct hlist_nulls_head *head;
@@ -855,6 +894,7 @@ find_first_elem:
 	/* iterated over all buckets and all elements */
 	return -ENOENT;
 }
+EXPORT_SYMBOL(htab_map_get_next_key);
 
 static void htab_elem_free(struct bpf_htab *htab, struct htab_elem *l)
 {
@@ -2475,7 +2515,7 @@ static struct bpf_map *htab_of_map_alloc(union bpf_attr *attr)
 	return map;
 }
 
-static void *htab_of_map_lookup_elem(struct bpf_map *map, void *key)
+void *htab_of_map_lookup_elem(struct bpf_map *map, void *key)
 {
 	struct bpf_map **inner_map  = htab_map_lookup_elem(map, key);
 
@@ -2484,6 +2524,7 @@ static void *htab_of_map_lookup_elem(struct bpf_map *map, void *key)
 
 	return READ_ONCE(*inner_map);
 }
+EXPORT_SYMBOL(htab_of_map_lookup_elem);
 
 static int htab_of_map_gen_lookup(struct bpf_map *map,
 				  struct bpf_insn *insn_buf)

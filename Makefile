@@ -863,7 +863,7 @@ KBUILD_RUSTFLAGS += $(KBUILD_RUSTFLAGS-y)
 
 ifdef CONFIG_CC_IS_CLANG
 # The kernel builds with '-std=gnu11' so use of GNU extensions is acceptable.
-KBUILD_CFLAGS += -Wno-gnu
+KBUILD_CFLAGS += -Wno-gnu -Xclang -no-opaque-pointers
 else
 
 # gcc inanely warns about local variables called 'main'

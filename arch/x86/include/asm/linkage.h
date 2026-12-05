@@ -89,13 +89,27 @@
 #define CFI_POST_PADDING
 #endif
 
+/*
+ * Besides the inline __cfi_##name preamble above, also record the
+ * (function entry address, expected KCFI type hash) tuple in the non-ALLOC
+ * .kcfi_func_hashes sideband section, exactly as the C backend does for
+ * compiled functions. Typed assembly functions (memcpy, memset, ...) would
+ * otherwise be absent from that section and thus missing from the offline
+ * eKCFI policy's set of legal indirect-call targets. The 8-byte absolute
+ * address is followed by the 4-byte hash; the section alignment stays 1
+ * so records remain 12-byte packed.
+ */
 #define __CFI_TYPE(name)					\
 	SYM_START(__cfi_##name, SYM_L_LOCAL, SYM_A_NONE)	\
 	CFI_PRE_PADDING						\
 	.byte 0xb8 ASM_NL					\
 	.long __kcfi_typeid_##name ASM_NL			\
 	CFI_POST_PADDING					\
-	SYM_FUNC_END(__cfi_##name)
+	SYM_FUNC_END(__cfi_##name) ASM_NL			\
+	.pushsection .kcfi_func_hashes,"",@progbits ASM_NL	\
+	.quad name ASM_NL					\
+	.long __kcfi_typeid_##name ASM_NL			\
+	.popsection
 
 /* SYM_TYPED_FUNC_START -- use for indirectly called globals, w/ CFI type */
 #define SYM_TYPED_FUNC_START(name)				\
